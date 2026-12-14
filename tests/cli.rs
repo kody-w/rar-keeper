@@ -384,6 +384,28 @@ fn a_failed_update_rolls_back_and_stays_healthy() {
 }
 
 #[test]
+#[cfg(unix)]
+fn unowned_service_is_not_stopped_by_uninstall() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("no-service-owner");
+    let bin = h.dir.join("bin");
+    let manager = bin.join(if cfg!(target_os = "macos") { "launchctl" } else { "systemctl" });
+    write(&manager, "#!/bin/sh\necho called >> \"$HOME/service-calls\"\n");
+    std::fs::set_permissions(&manager, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let service = h.dir.join(if cfg!(target_os = "macos") {
+        "Library/LaunchAgents/com.rar-keeper.serve.plist"
+    } else {
+        ".config/systemd/user/rar-keeper.service"
+    });
+    write(&service, "another installation");
+    let result = h.cmd(&["uninstall", "--yes", "--no-brainstem"]).env("PATH", path).output().unwrap();
+    assert!(result.status.success());
+    assert!(service.exists());
+    assert!(!h.dir.join("service-calls").exists());
+}
+
+#[test]
 fn removing_the_keeper_leaves_the_brainstem_running() {
     let (h, mut fake) = ready("isolation", "I am the isolation test.");
     let mut serve = h.cmd(&["serve"]).env("RAR_KEEPER_TICK", "1").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();

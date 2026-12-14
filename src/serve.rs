@@ -333,12 +333,15 @@ pub fn cmd_service(ctx: &Ctx, args: &Args) -> Out {
         }
         "start" | "install" => install_service(ctx),
         "stop" => {
+            if !cfg!(windows) && !service_file(ctx).0.is_file() {
+                return Out::ok("No keeper login service in this home.", json!({"stopped": false}));
+            }
             if ctx.dry_run {
                 return Out::ok("Would stop the keeper.", json!({}));
             }
             let r = if cfg!(target_os = "macos") {
                 let dom = format!("gui/{}", util::run(Command::new("id").arg("-u"), Duration::from_secs(5)).out.trim());
-                util::run(Command::new("launchctl").args(["bootout", &format!("{dom}/{LABEL}")]), Duration::from_secs(10))
+                util::run(Command::new("launchctl").args(["bootout", &dom]).arg(plist_path(ctx)), Duration::from_secs(10))
             } else {
                 util::run(Command::new("systemctl").args(["--user", "disable", "--now", "rar-keeper.service"]), Duration::from_secs(20))
             };

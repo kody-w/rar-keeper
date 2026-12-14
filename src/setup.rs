@@ -353,7 +353,10 @@ pub fn cmd_uninstall(ctx: &Ctx, _args: &Args) -> Out {
             json!({"would_remove": files}),
         );
     }
-    let _ = serve::cmd_service(ctx, &Args::parse(&["service".into(), "stop".into()]));
+    let service_path = serve::service_file(ctx).0;
+    if files.iter().any(|f| Path::new(f) == service_path) {
+        let _ = serve::cmd_service(ctx, &Args::parse(&["service".into(), "stop".into()]));
+    }
     let _ = connect::cmd_connect(ctx, &Args::parse(&["disconnect".into(), "--all".into()]), false);
     let mut removed = 0;
     for f in &files {
