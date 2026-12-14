@@ -125,7 +125,7 @@ impl Drop for Home {
 
 fn kill(pid: u32) {
     if cfg!(windows) {
-        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).output();
+        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
     } else {
         let _ = Command::new("kill").arg(pid.to_string()).output();
     }
@@ -486,6 +486,17 @@ fn an_mcp_client_can_summarise_file_and_undo() {
 // ---- carry: your AI lives on -----------------------------------------------------------------------------------
 
 #[test]
+fn external_supervisor_mode_leaves_a_stopped_engine_alone() {
+    let h = Home::new("external");
+    h.install_brainstem("Existing engine");
+    h.configure(json!({"auto_file":false}));
+    let (code, v, _) = h.run(&["serve", "--once", "--no-brainstem"]);
+    assert_eq!(code, 0, "{v}");
+    assert!(h.pid_file().is_none());
+    assert!(!h.healthy());
+}
+
+#[test]
 fn carry_from_the_rar_alone_brings_back_the_same_ai() {
     let (a, mut fake_a) = ready("carry-a", "I am Ada's AI.");
     write(&a.kernel().join("agents/notes_agent.py"), &GOOD_AGENT.replace("hello_agent", "notes_agent"));
@@ -524,9 +535,29 @@ Set-Content -Path (Join-Path $kernel 'brainstem.py') -Value '# kernel'
         );
         path
     };
-    let o = b.cmd(&["carry", "restore", &rar.to_string_lossy(), "--json"]).env("RAR_KEEPER_INSTALLER", &stub).output().unwrap();
-    let r: Value = serde_json::from_slice(&o.stdout)
-        .unwrap_or_else(|_| panic!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)));
+    // The installed server outlives restore. Never wait for EOF on pipes it may inherit on Windows.
+    let stdout = b.dir.join("restore.json");
+    let stderr = b.dir.join("restore.log");
+    let mut child = b
+        .cmd(&["carry", "restore", &rar.to_string_lossy(), "--json"])
+        .env("RAR_KEEPER_INSTALLER", &stub)
+        .env("RAR_KEEPER_INSTALL_WAIT", "45")
+        .stdin(Stdio::null())
+        .stdout(std::fs::File::create(&stdout).unwrap())
+        .stderr(std::fs::File::create(&stderr).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(150);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("restore timed out: {}", std::fs::read_to_string(&stderr).unwrap());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let r: Value = serde_json::from_slice(&std::fs::read(stdout).unwrap())
+        .unwrap_or_else(|e| panic!("{e}: {}", std::fs::read_to_string(stderr).unwrap()));
     assert_eq!(r["exit"], 0, "{r}");
     assert_eq!(r["data"]["answers"], true);
     assert!(b.kernel().join("agents/notes_agent.py").is_file());

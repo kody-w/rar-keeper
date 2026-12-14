@@ -30,7 +30,8 @@ jobs:
         run: cargo test --bins --locked
       - name: Windows carry and deferred filing
         if: runner.os == 'Windows'
-        run: cargo test --test cli --locked -- carry_from_the_rar_alone_brings_back_the_same_ai setup_defers_pr_filing_and_respects_disabled_filing
+        timeout-minutes: 6
+        run: cargo test --test cli --locked -- --test-threads=1 carry_from_the_rar_alone_brings_back_the_same_ai setup_defers_pr_filing_and_respects_disabled_filing external_supervisor_mode
       - name: Integration tests (throwaway HOME, recorded Brainstem fake)
         if: runner.os != 'Windows'
         run: cargo test --test cli --locked -- --test-threads=4

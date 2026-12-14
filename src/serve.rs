@@ -37,12 +37,14 @@ pub fn watch_roots(ctx: &Ctx) -> Vec<PathBuf> {
 /// One pass of the keeper. Returns what people should hear (usually nothing).
 pub fn pass(ctx: &Ctx, full: bool) -> Vec<String> {
     let mut said = vec![];
-    if let Some(s) = brainstem::supervise(ctx) {
-        said.push(s);
-    }
-    if let Some(h) = brainstem::health(ctx) {
-        if h["copilot"].as_str() == Some("pending") {
-            said.push(sign_in_card(ctx));
+    if !ctx.no_brainstem {
+        if let Some(s) = brainstem::supervise(ctx) {
+            said.push(s);
+        }
+        if let Some(h) = brainstem::health(ctx) {
+            if h["copilot"].as_str() == Some("pending") {
+                said.push(sign_in_card(ctx));
+            }
         }
     }
     let roots = if full { vec![ctx.home.clone()] } else { watch_roots(ctx) };
@@ -95,7 +97,7 @@ pub fn cmd_serve(ctx: &Ctx, args: &Args) -> Out {
                 eprintln!("{} {line}", util::iso(util::now_secs()));
             }
         }
-        if now.saturating_sub(last_tidy) >= 3600 {
+        if !ctx.no_brainstem && now.saturating_sub(last_tidy) >= 3600 {
             for line in brainstem::tidy_agents(ctx) {
                 eprintln!("{line}");
             }
@@ -125,7 +127,7 @@ pub fn cmd_morning(ctx: &Ctx, args: &Args) -> Out {
     }
     let said = pass(ctx, true);
     steps.push(json!({"step": "sweep", "said": said}));
-    if ctx.config()["brainstem"]["backup"] != false && brainstem::present(ctx) {
+    if !ctx.no_brainstem && ctx.config()["brainstem"]["backup"] != false && brainstem::present(ctx) {
         let b = brainstem::backup(ctx);
         steps.push(json!({"step": "backup", "said": b.text}));
     }
