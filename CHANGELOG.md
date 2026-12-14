@@ -10,11 +10,12 @@ All notable changes, newest first. Versions follow semver; a contract change (`c
 - `carry export/restore` moves the whole home RAR plus soul and memory; RAPP conformance check on every filing (`rapp: false` kept as is).
 - Engineering skeleton: `fakes/`, `docs/adr/`, `runbooks/`, CODEOWNERS, SECURITY.md, CI gates, signed releases, nightly drift watch.
 ### Changed
-- `init` leaves AI clients unchanged. Setup and background sweeps no longer open draft PRs or override disabled filing.
 - The Brainstem installer runs headless (it asks no questions) and is pinned with its own `--version brainstem-vX.Y.Z`;
   no pseudo-terminal. Updates are distribution-aware: only that Brainstem's own `brainstem-v*` tags, never `main`,
   never a retracted tag, never a downgrade.
 - Contract: `contracts/brainstem-api.v1.md` now states the Brainstem's own userspace (from its RELEASING.md).
+### Fixed
+- `init` leaves AI clients unchanged. Setup and background sweeps no longer open draft PRs or override disabled filing.
 
 ## 0.1.0
 - First public cut: filing, orphans, log/undo, needs, Brainstem steward, connect/disconnect, MCP, contracts, parity with the Python reference.
