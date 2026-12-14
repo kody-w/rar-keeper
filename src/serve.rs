@@ -23,6 +23,10 @@ pub fn watch_roots(ctx: &Ctx) -> Vec<PathBuf> {
         return a.iter().filter_map(|s| s.as_str()).map(|s| util::untilde(&ctx.home, s)).collect();
     }
     let mut v = vec![brainstem::agents_dir(ctx)];
+    // In review mode, leave broad project discovery to the daily sweep.
+    if ctx.config()["file_by"] == "pr" {
+        return v;
+    }
     for d in ["src", "Documents", "Desktop", "Projects"] {
         let p = ctx.home.join(d);
         if p.is_dir() {
@@ -37,21 +41,29 @@ pub fn watch_roots(ctx: &Ctx) -> Vec<PathBuf> {
 /// One pass of the keeper. Returns what people should hear (usually nothing).
 pub fn pass(ctx: &Ctx, full: bool) -> Vec<String> {
     let mut said = vec![];
-    if let Some(s) = brainstem::supervise(ctx) {
-        said.push(s);
-    }
-    if let Some(h) = brainstem::health(ctx) {
-        if h["copilot"].as_str() == Some("pending") {
-            said.push(sign_in_card(ctx));
+    if !ctx.no_brainstem {
+        if let Some(s) = brainstem::supervise(ctx) {
+            said.push(s);
+        }
+        if let Some(h) = brainstem::health(ctx) {
+            if h["copilot"].as_str() == Some("pending") {
+                said.push(sign_in_card(ctx));
+            }
         }
     }
     let roots = if full { vec![ctx.home.clone()] } else { watch_roots(ctx) };
     let roots_arg = roots.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join(",");
-    if ctx.config()["auto_file"] != false && rars::home(ctx).is_some() {
+    if orphans::auto_file_enabled(ctx) && rars::home(ctx).is_some() {
         let a = crate::Args::parse(&["adopt".into(), "--roots".into(), roots_arg]);
         let o = orphans::cmd_adopt(ctx, &a);
         if o.code == 0 && o.data["filed"].as_array().map(|f| !f.is_empty()).unwrap_or(false) {
             said.push(o.text);
+        }
+    } else if ctx.config()["file_by"] == "pr" && ctx.config()["auto_file"] != false && !roots.is_empty() {
+        // Review-only registries still need discovery, but only explicit adoption may open a PR.
+        let report = orphans::run_scan(ctx, &roots);
+        if let Some(n) = report["new_since_last"].as_u64().filter(|n| *n > 0) {
+            said.push(format!("{n} new {} ready to review. Nothing was published.", if n == 1 { "agent is" } else { "agents are" }));
         }
     }
     said
@@ -76,7 +88,7 @@ pub fn cmd_serve(ctx: &Ctx, args: &Args) -> Out {
             return Out::ok("RarKeeper is already keeping watch.", json!({"running": pid}));
         }
     }
-    if !ctx.dry_run {
+    if !ctx.dry_run && !args.flag("once") {
         let _ = ctx.write_bytes(&lock, std::process::id().to_string().as_bytes());
     }
     if args.flag("once") {
@@ -95,7 +107,7 @@ pub fn cmd_serve(ctx: &Ctx, args: &Args) -> Out {
                 eprintln!("{} {line}", util::iso(util::now_secs()));
             }
         }
-        if now.saturating_sub(last_tidy) >= 3600 {
+        if !ctx.no_brainstem && now.saturating_sub(last_tidy) >= 3600 {
             for line in brainstem::tidy_agents(ctx) {
                 eprintln!("{line}");
             }
@@ -125,7 +137,7 @@ pub fn cmd_morning(ctx: &Ctx, args: &Args) -> Out {
     }
     let said = pass(ctx, true);
     steps.push(json!({"step": "sweep", "said": said}));
-    if ctx.config()["brainstem"]["backup"] != false && brainstem::present(ctx) {
+    if !ctx.no_brainstem && ctx.config()["brainstem"]["backup"] != false && brainstem::present(ctx) {
         let b = brainstem::backup(ctx);
         steps.push(json!({"step": "backup", "said": b.text}));
     }
@@ -321,12 +333,15 @@ pub fn cmd_service(ctx: &Ctx, args: &Args) -> Out {
         }
         "start" | "install" => install_service(ctx),
         "stop" => {
+            if !cfg!(windows) && !service_file(ctx).0.is_file() {
+                return Out::ok("No keeper login service in this home.", json!({"stopped": false}));
+            }
             if ctx.dry_run {
                 return Out::ok("Would stop the keeper.", json!({}));
             }
             let r = if cfg!(target_os = "macos") {
                 let dom = format!("gui/{}", util::run(Command::new("id").arg("-u"), Duration::from_secs(5)).out.trim());
-                util::run(Command::new("launchctl").args(["bootout", &format!("{dom}/{LABEL}")]), Duration::from_secs(10))
+                util::run(Command::new("launchctl").args(["bootout", &dom]).arg(plist_path(ctx)), Duration::from_secs(10))
             } else {
                 util::run(Command::new("systemctl").args(["--user", "disable", "--now", "rar-keeper.service"]), Duration::from_secs(20))
             };

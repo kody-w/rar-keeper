@@ -52,6 +52,10 @@ cargo install --git https://github.com/kody-w/rar-keeper
 rar-keeper init
 ```
 
+Setup leaves AI client settings alone. Preview `rar-keeper connect --all --dry-run` before choosing to connect.
+When `file_by` is `pr` or `auto_file` is false, use `rar-keeper adopt` explicitly. Setup and background sweeps skip filing,
+and `carry export` writes the bundle without also filing it in the home RAR.
+
 ## For AIs and developers
 
 - [AGENTS.md](AGENTS.md): how an AI should use RarKeeper. [llms.txt](llms.txt): the short version.

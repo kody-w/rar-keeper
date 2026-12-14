@@ -15,6 +15,7 @@ All notable changes, newest first. Versions follow semver; a contract change (`c
   never a retracted tag, never a downgrade.
 - Contract: `contracts/brainstem-api.v1.md` now states the Brainstem's own userspace (from its RELEASING.md).
 ### Fixed
+- `init` leaves AI clients unchanged. Setup and background sweeps no longer open draft PRs or override disabled filing.
 - A Brainstem answering `/health` with `status: "unauthenticated"` (running, no GitHub token yet) counts as healthy and
   not signed in (exit 3), instead of not answering.
 - `deck use`, `summon`, the wrapper and carry use the Brainstem's own `AGENTS_PATH` (kernel `.env`, that line only).

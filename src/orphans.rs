@@ -611,6 +611,12 @@ fn log_rewrite(ctx: &Ctx, entries: &[Value]) -> Result<(), String> {
     ctx.write_bytes(&ctx.log_path(), text.as_bytes())
 }
 
+/// Setup and unattended sweeps must never publish a draft PR.
+pub fn auto_file_enabled(ctx: &Ctx) -> bool {
+    let cfg = ctx.config();
+    cfg["auto_file"] != false && cfg["file_by"] != "pr"
+}
+
 /// File unfiled agents into the user's own RAR. A local folder RAR gets a commit; a GitHub home RAR set to
 /// `file_by: "pr"` gets a branch and a draft PR. Every filing is logged with an id and can be undone.
 pub fn cmd_adopt(ctx: &Ctx, args: &Args) -> Out {

@@ -125,7 +125,7 @@ impl Drop for Home {
 
 fn kill(pid: u32) {
     if cfg!(windows) {
-        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).output();
+        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
     } else {
         let _ = Command::new("kill").arg(pid.to_string()).output();
     }
@@ -384,6 +384,28 @@ fn a_failed_update_rolls_back_and_stays_healthy() {
 }
 
 #[test]
+#[cfg(unix)]
+fn unowned_service_is_not_stopped_by_uninstall() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Home::new("no-service-owner");
+    let bin = h.dir.join("bin");
+    let manager = bin.join(if cfg!(target_os = "macos") { "launchctl" } else { "systemctl" });
+    write(&manager, "#!/bin/sh\necho called >> \"$HOME/service-calls\"\n");
+    std::fs::set_permissions(&manager, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let service = h.dir.join(if cfg!(target_os = "macos") {
+        "Library/LaunchAgents/com.rar-keeper.serve.plist"
+    } else {
+        ".config/systemd/user/rar-keeper.service"
+    });
+    write(&service, "another installation");
+    let result = h.cmd(&["uninstall", "--yes", "--no-brainstem"]).env("PATH", path).output().unwrap();
+    assert!(result.status.success());
+    assert!(service.exists());
+    assert!(!h.dir.join("service-calls").exists());
+}
+
+#[test]
 fn removing_the_keeper_leaves_the_brainstem_running() {
     let (h, mut fake) = ready("isolation", "I am the isolation test.");
     let mut serve = h.cmd(&["serve"]).env("RAR_KEEPER_TICK", "1").stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
@@ -399,6 +421,44 @@ fn removing_the_keeper_leaves_the_brainstem_running() {
 // ---- connect / disconnect --------------------------------------------------------------------------------------
 
 #[test]
+fn review_only_watcher_tracks_agents_without_filing_or_replacing_service_pid() {
+    let h = Home::new("review-watch");
+    h.configure(json!({"file_by":"pr","home_rar":home_rar(&h),"watch_roots":[h.dir.join("src")]}));
+    let pid = h.dir.join(".rar-keeper/serve.pid");
+    write(&pid, "12345");
+    let watch = || h.run(&["serve", "--once", "--no-brainstem"]);
+    std::fs::create_dir_all(h.dir.join("src")).unwrap();
+    assert_eq!(watch().0, 0);
+    write(&h.dir.join("src/hello_agent.py"), GOOD_AGENT);
+    let (code, out, _) = watch();
+    assert_eq!(code, 0, "{out}");
+    assert!(out["data"]["said"][0].as_str().unwrap().contains("1 new"));
+    assert_eq!(watch().1["data"]["said"], json!([]));
+    assert_eq!(std::fs::read_to_string(pid).unwrap(), "12345");
+    assert!(!home_rar(&h).exists());
+}
+
+#[test]
+fn setup_defers_pr_filing_and_respects_disabled_filing() {
+    let h = Home::new("explicit-filing");
+    h.install_brainstem("Test");
+    write(&h.dir.join("src/new_agent.py"), GOOD_AGENT);
+    for policy in [json!({"file_by": "pr"}), json!({"auto_file": false})] {
+        let mut cfg = policy;
+        cfg["home_rar"] = json!(home_rar(&h));
+        h.configure(cfg);
+        let (code, v, _) = h.run(&["init", "--no-service", "--no-brainstem"]);
+        assert_eq!(code, 0, "{v}");
+        assert!(v["data"]["steps"].as_array().unwrap().iter().any(|s| s["step"] == "file" && s["skipped"] == true), "{v}");
+        assert!(!home_rar(&h).join("orphans").exists());
+        let (code, export, _) = h.run(&["carry", "export", "--no-brainstem"]);
+        assert_eq!(code, 0, "{export}");
+        assert_eq!(export["data"]["in_rar"], false);
+        assert!(!home_rar(&h).join("orphans").exists());
+    }
+}
+
+#[test]
 fn disconnect_restores_configs_byte_for_byte() {
     let (h, mut fake) = ready("connect", "I am the connect test.");
     let cursor = h.dir.join(".cursor/mcp.json");
@@ -410,6 +470,11 @@ fn disconnect_restores_configs_byte_for_byte() {
     let generic = h.dir.join(".someai/mcp.json");
     write(&generic, "{\"mcpServers\": {}}");
     std::fs::create_dir_all(h.dir.join(".gemini")).unwrap();
+    let (code, v, _) = h.run(&["init", "--no-service"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(std::fs::read(&cursor).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(&codex).unwrap(), "model = \"x\"\n");
+    assert!(!h.dir.join(".gemini/settings.json").exists());
     let (code, v, _) = h.run(&["connect", "--all"]);
     assert_eq!(code, 0, "{v}");
     let merged: Value = serde_json::from_slice(&std::fs::read(&cursor).unwrap()).unwrap();
@@ -461,6 +526,17 @@ fn an_mcp_client_can_summarise_file_and_undo() {
 // ---- carry: your AI lives on -----------------------------------------------------------------------------------
 
 #[test]
+fn external_supervisor_mode_leaves_a_stopped_engine_alone() {
+    let h = Home::new("external");
+    h.install_brainstem("Existing engine");
+    h.configure(json!({"auto_file":false}));
+    let (code, v, _) = h.run(&["serve", "--once", "--no-brainstem"]);
+    assert_eq!(code, 0, "{v}");
+    assert!(h.pid_file().is_none());
+    assert!(!h.healthy());
+}
+
+#[test]
 fn carry_from_the_rar_alone_brings_back_the_same_ai() {
     let (a, mut fake_a) = ready("carry-a", "I am Ada's AI.");
     write(&a.kernel().join("agents/notes_agent.py"), &GOOD_AGENT.replace("hello_agent", "notes_agent"));
@@ -480,11 +556,48 @@ fn carry_from_the_rar_alone_brings_back_the_same_ai() {
     let rar = b.dir.join("moved-rar");
     copy_dir(&home_rar(&a), &rar);
     std::fs::remove_dir_all(&a.dir).unwrap();
-    let stub = b.dir.join("stub-installer.sh");
-    write(&stub, "#!/bin/sh\nK=\"$HOME/.brainstem/src/rapp_brainstem\"\nmkdir -p \"$K/agents\"\necho '# kernel' > \"$K/brainstem.py\"\n");
-    let o = b.cmd(&["carry", "restore", &rar.to_string_lossy(), "--json"]).env("RAR_KEEPER_INSTALLER", &stub).output().unwrap();
-    let r: Value = serde_json::from_slice(&o.stdout)
-        .unwrap_or_else(|_| panic!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)));
+    let stub = if cfg!(windows) {
+        let path = b.dir.join("stub-installer.ps1");
+        write(
+            &path,
+            r#"$ErrorActionPreference = 'Stop'
+$kernel = Join-Path $env:HOME '.brainstem/src/rapp_brainstem'
+New-Item -ItemType Directory -Force -Path (Join-Path $kernel 'agents') | Out-Null
+Set-Content -Path (Join-Path $kernel 'brainstem.py') -Value '# kernel'
+"#,
+        );
+        path
+    } else {
+        let path = b.dir.join("stub-installer.sh");
+        write(
+            &path,
+            "#!/bin/sh\nK=\"$HOME/.brainstem/src/rapp_brainstem\"\nmkdir -p \"$K/agents\"\necho '# kernel' > \"$K/brainstem.py\"\n",
+        );
+        path
+    };
+    // The installed server outlives restore. Never wait for EOF on pipes it may inherit on Windows.
+    let stdout = b.dir.join("restore.json");
+    let stderr = b.dir.join("restore.log");
+    let mut child = b
+        .cmd(&["carry", "restore", &rar.to_string_lossy(), "--json"])
+        .env("RAR_KEEPER_INSTALLER", &stub)
+        .env("RAR_KEEPER_INSTALL_WAIT", "45")
+        .stdin(Stdio::null())
+        .stdout(std::fs::File::create(&stdout).unwrap())
+        .stderr(std::fs::File::create(&stderr).unwrap())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(150);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("restore timed out: {}", std::fs::read_to_string(&stderr).unwrap());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let r: Value = serde_json::from_slice(&std::fs::read(stdout).unwrap())
+        .unwrap_or_else(|e| panic!("{e}: {}", std::fs::read_to_string(stderr).unwrap()));
     assert_eq!(r["exit"], 0, "{r}");
     assert_eq!(r["data"]["answers"], true);
     assert!(b.kernel().join("agents/notes_agent.py").is_file());
