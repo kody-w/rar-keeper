@@ -58,6 +58,8 @@ rar-keeper init
 - `rar-keeper mcp` is an MCP server over stdio with every command as a tool.
 - Contracts: [rar-keeper.v1.json](contracts/rar-keeper.v1.json) (CLI, exit codes, MCP),
   [brainstem-api.v1.md](contracts/brainstem-api.v1.md), [rapp.v1.md](contracts/rapp.v1.md).
+- `deck list --json` (alias `deck-list`) reports the active deck name or `null` in `data.active`.
+  Each `data.decks` entry has a `deck` name and `cards` as agent stems, not objects. See `cli.examples.deck-list`.
 - How the pieces fit: [LAYERS.md](LAYERS.md). Spec: [PRODUCT.md](PRODUCT.md). Goals: [NORTHSTAR.md](NORTHSTAR.md).
 
 Built on Brainstem · speaks RAPP. MIT licensed.

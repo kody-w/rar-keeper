@@ -632,6 +632,12 @@
         "dry_run",
         "plan"
       ],
+      "deck-list": [
+        "cards",
+        "loose_cards",
+        "active",
+        "decks"
+      ],
       "disconnect": [
         "dry_run",
         "plan"
@@ -725,6 +731,21 @@
       ],
       "type": "object"
     },
+    "examples": {
+      "deck-list": {
+        "active": "Genesis",
+        "cards": 2,
+        "decks": [
+          {
+            "cards": [
+              "weather_agent"
+            ],
+            "deck": "Genesis"
+          }
+        ],
+        "loose_cards": 1
+      }
+    },
     "exit_codes": {
       "0": "ok",
       "1": "error (something failed; nothing half-done is left behind)",
@@ -758,7 +779,7 @@
     "unknown_command": "prints help, exit 0"
   },
   "contract": "rar-keeper",
-  "layer": "L1",
+  "layer": "L2",
   "mcp": {
     "command": "rar-keeper mcp",
     "methods": [
@@ -1660,8 +1681,13 @@
   "requires": [
     {
       "contract": "brainstem-api.v1.md",
-      "layer": "L0",
+      "layer": "L1",
       "name": "Brainstem"
+    },
+    {
+      "contract": "rapp.v1.md",
+      "layer": "L0",
+      "name": "RAPP"
     }
   ],
   "version": 1

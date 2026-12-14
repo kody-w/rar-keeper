@@ -310,19 +310,26 @@ fn deck_items(cards: &[(PathBuf, String, Option<String>)]) -> (Vec<(String, Stri
             skipped.push(json!({"card": p, "agent": stem, "problems": ["it can't be read"]}));
             continue;
         };
-        let mut problems = vec![];
-        if !has_card(&text) {
-            problems.push("it has no __card__".to_string());
-        }
-        let bare = shed(&text);
-        problems.extend(crate::rapp::problems(&bare, stem));
-        if problems.is_empty() {
-            items.push((stem.clone(), bare));
-        } else {
-            skipped.push(json!({"card": p, "agent": stem, "problems": problems}));
+        match checked_agent(&text, stem) {
+            Ok(bare) => items.push((stem.clone(), bare)),
+            Err(problems) => skipped.push(json!({"card": p, "agent": stem, "problems": problems})),
         }
     }
     (items, skipped)
+}
+
+pub fn checked_agent(text: &str, stem: &str) -> Result<String, Vec<String>> {
+    let mut problems = vec![];
+    if !has_card(text) {
+        problems.push("it has no __card__".to_string());
+    }
+    let bare = shed(text);
+    problems.extend(crate::rapp::problems(&bare, stem));
+    if problems.is_empty() {
+        Ok(bare)
+    } else {
+        Err(problems)
+    }
 }
 
 /// Undo a `deck-use` or `summon`: take out what was written (if unchanged since) and put back what it replaced.

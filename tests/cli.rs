@@ -166,6 +166,23 @@ fn home_rar(h: &Home) -> PathBuf {
 // ---- provider contract -------------------------------------------------------------------------------------------
 
 #[test]
+fn contract_deck_list_matches_published_example() {
+    let contract: Value = serde_json::from_str(include_str!("../contracts/rar-keeper.v1.json")).unwrap();
+    let h = Home::new("deck-contract");
+    h.configure(json!({"home_rar": home_rar(&h)}));
+    let cards = home_rar(&h).join("cards");
+    write(&cards.join("weather_agent.py.card.Genesis"), GOOD_AGENT);
+    write(&cards.join("hello_agent.py.card"), GOOD_AGENT);
+    let (code, list, _) = h.run(&["deck-list", "--no-brainstem"]);
+    assert_eq!(code, 0, "{list}");
+    assert!(list["data"]["active"].is_null());
+    write(&h.dir.join(".rar-keeper/deck.json"), r#"{"active":"Genesis"}"#);
+    let (code, list, _) = h.run(&["deck", "list", "--no-brainstem"]);
+    assert_eq!(code, 0, "{list}");
+    assert_eq!(list["data"], contract["cli"]["examples"]["deck-list"]);
+}
+
+#[test]
 fn contract_envelope_exit_codes_and_data_keys() {
     let contract: Value = serde_json::from_str(include_str!("../contracts/rar-keeper.v1.json")).unwrap();
     let (h, mut fake) = ready("contract", "I am the contract test.");
@@ -231,13 +248,18 @@ fn filing_marks_rapp_and_undo_restores() {
     let (h, mut fake) = ready("filing", "I am the filing test.");
     write(&h.dir.join("src/proj/good_agent.py"), &GOOD_AGENT.replace("hello_agent", "good_agent"));
     write(&h.dir.join("src/proj/odd_agent.py"), ODD_AGENT);
+    let card = format!("{GOOD_AGENT}\n__card__ = {{'name': 'Hello'}}\n");
+    write(&h.dir.join("src/proj/hello_agent.py.card.Genesis"), &card);
+    write(&h.dir.join("src/proj/wrong_agent.py.card"), &card.replace("Hello", "Wrong"));
     let roots = h.dir.join("src").to_string_lossy().to_string();
     let (code, v, _) = h.run(&["adopt", "--roots", &roots]);
     assert_eq!(code, 0, "{v}");
     let filed = v["data"]["filed"].as_array().unwrap();
-    assert_eq!(filed.len(), 2, "{v}");
+    assert_eq!(filed.len(), 4, "{v}");
     let rapp = |n: &str| filed.iter().find(|f| f["name"] == n).unwrap()["rapp"].clone();
     assert_eq!(rapp("good_agent.py"), true);
+    assert_eq!(rapp("hello_agent.py.card.Genesis"), true);
+    assert_eq!(rapp("wrong_agent.py.card"), false, "a card still needs a matching manifest");
     assert_eq!(rapp("odd_agent.py"), false, "non-RAPP files are filed, marked");
     let odd = filed.iter().find(|f| f["name"] == "odd_agent.py").unwrap()["file"].as_str().unwrap().to_string();
     assert_eq!(std::fs::read_to_string(home_rar(&h).join(&odd)).unwrap(), ODD_AGENT, "filed unchanged");
@@ -537,6 +559,12 @@ fn a_new_agent_is_filed_within_a_minute() {
 
 /// RAPP's pinned SDK, fetched once per test run and sha256-checked (the same pin the binary uses).
 fn rapp_sdk() -> PathBuf {
+    // Parallel card tests must not truncate the file while another test checks or imports it.
+    static SDK: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    SDK.get_or_init(fetch_rapp_sdk).clone()
+}
+
+fn fetch_rapp_sdk() -> PathBuf {
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cards.rs")).unwrap();
     let pin = |k: &str| src.split(&format!("pub const {k}: &str = \"")).nth(1).unwrap().split('"').next().unwrap().to_string();
     let (commit, sha) = (pin("RAPP_SDK_COMMIT"), pin("RAPP_SDK_SHA256"));
@@ -551,8 +579,9 @@ fn rapp_sdk() -> PathBuf {
     };
     if !ok(&p) {
         let url = format!("https://raw.githubusercontent.com/kody-w/RAR/{commit}/rapp_sdk.py");
-        let o = Command::new("curl").args(["-fsSL", &url, "-o"]).arg(&p).output().unwrap();
-        assert!(o.status.success() && ok(&p), "couldn't fetch the pinned RAPP SDK");
+        let o = Command::new("curl").args(["-fsSL", "--retry", "3", "--max-time", "30", &url, "-o"]).arg(&p).output().unwrap();
+        assert!(o.status.success(), "couldn't fetch the pinned RAPP SDK: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(ok(&p), "pinned RAPP SDK checksum mismatch");
     }
     p
 }

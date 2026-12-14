@@ -35,6 +35,7 @@ EXIT_CODES = {
 DATA = {
     "summary": ["rars", "muted"],
     "rars": ["rars", "muted"],
+    "deck-list": ["cards", "loose_cards", "active", "decks"],
     "orphans": ["schema", "at", "roots", "brainstems", "brainstem_list", "agents", "orphan_count", "orphans", "where", "new", "noise_rules"],
     "adopt": ["filed", "held"],
     "undo": ["id", "undone"],
@@ -67,8 +68,9 @@ def build(exe):
     return {
         "contract": "rar-keeper",
         "version": 1,
-        "layer": "L1",
-        "requires": [{"layer": "L0", "name": "Brainstem", "contract": "brainstem-api.v1.md"}],
+        "layer": "L2",
+        "requires": [{"layer": "L1", "name": "Brainstem", "contract": "brainstem-api.v1.md"},
+                     {"layer": "L0", "name": "RAPP", "contract": "rapp.v1.md"}],
         "cli": {
             "invocation": "rar-keeper <command> [words] [--option value] [--flag] [--json]",
             "global_flags": {"--json": "print the envelope instead of plain words", "--dry-run": "change nothing; show what would change",
@@ -80,6 +82,10 @@ def build(exe):
             "exit_codes": EXIT_CODES,
             "commands": help_["commands"],
             "data": DATA,
+            "examples": {
+                "deck-list": {"cards": 2, "loose_cards": 1, "active": "Genesis",
+                              "decks": [{"deck": "Genesis", "cards": ["weather_agent"]}]},
+            },
             "needs_item": NEEDS_ITEM,
         },
         "mcp": {"transport": "stdio, JSON-RPC 2.0, one message per line", "command": "rar-keeper mcp",
