@@ -144,7 +144,7 @@ fn export(ctx: &Ctx, args: &Args) -> Out {
     }
     // The same AI, kept in the user's own RAR too, so the RAR alone can bring it back.
     let mut in_rar = false;
-    if rars::home(ctx).is_some() {
+    if orphans::auto_file_enabled(ctx) && rars::home(ctx).is_some() {
         let ad = brainstem::agents_dir(ctx);
         let _ = orphans::cmd_adopt(ctx, &Args::parse(&["adopt".into(), "--roots".into(), ad.to_string_lossy().to_string()]));
         let b = brainstem::backup(ctx);

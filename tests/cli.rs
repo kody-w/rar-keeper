@@ -401,6 +401,7 @@ fn removing_the_keeper_leaves_the_brainstem_running() {
 #[test]
 fn setup_defers_pr_filing_and_respects_disabled_filing() {
     let h = Home::new("explicit-filing");
+    h.install_brainstem("Test");
     write(&h.dir.join("src/new_agent.py"), GOOD_AGENT);
     for policy in [json!({"file_by": "pr"}), json!({"auto_file": false})] {
         let mut cfg = policy;
@@ -409,6 +410,10 @@ fn setup_defers_pr_filing_and_respects_disabled_filing() {
         let (code, v, _) = h.run(&["init", "--no-service", "--no-brainstem"]);
         assert_eq!(code, 0, "{v}");
         assert!(v["data"]["steps"].as_array().unwrap().iter().any(|s| s["step"] == "file" && s["skipped"] == true), "{v}");
+        assert!(!home_rar(&h).join("orphans").exists());
+        let (code, export, _) = h.run(&["carry", "export", "--no-brainstem"]);
+        assert_eq!(code, 0, "{export}");
+        assert_eq!(export["data"]["in_rar"], false);
         assert!(!home_rar(&h).join("orphans").exists());
     }
 }
@@ -500,8 +505,25 @@ fn carry_from_the_rar_alone_brings_back_the_same_ai() {
     let rar = b.dir.join("moved-rar");
     copy_dir(&home_rar(&a), &rar);
     std::fs::remove_dir_all(&a.dir).unwrap();
-    let stub = b.dir.join("stub-installer.sh");
-    write(&stub, "#!/bin/sh\nK=\"$HOME/.brainstem/src/rapp_brainstem\"\nmkdir -p \"$K/agents\"\necho '# kernel' > \"$K/brainstem.py\"\n");
+    let stub = if cfg!(windows) {
+        let path = b.dir.join("stub-installer.ps1");
+        write(
+            &path,
+            r#"$ErrorActionPreference = 'Stop'
+$kernel = Join-Path $env:HOME '.brainstem/src/rapp_brainstem'
+New-Item -ItemType Directory -Force -Path (Join-Path $kernel 'agents') | Out-Null
+Set-Content -Path (Join-Path $kernel 'brainstem.py') -Value '# kernel'
+"#,
+        );
+        path
+    } else {
+        let path = b.dir.join("stub-installer.sh");
+        write(
+            &path,
+            "#!/bin/sh\nK=\"$HOME/.brainstem/src/rapp_brainstem\"\nmkdir -p \"$K/agents\"\necho '# kernel' > \"$K/brainstem.py\"\n",
+        );
+        path
+    };
     let o = b.cmd(&["carry", "restore", &rar.to_string_lossy(), "--json"]).env("RAR_KEEPER_INSTALLER", &stub).output().unwrap();
     let r: Value = serde_json::from_slice(&o.stdout)
         .unwrap_or_else(|_| panic!("{}\n{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)));
