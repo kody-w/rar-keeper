@@ -399,6 +399,24 @@ fn removing_the_keeper_leaves_the_brainstem_running() {
 // ---- connect / disconnect --------------------------------------------------------------------------------------
 
 #[test]
+fn review_only_watcher_tracks_agents_without_filing_or_replacing_service_pid() {
+    let h = Home::new("review-watch");
+    h.configure(json!({"file_by":"pr","home_rar":home_rar(&h),"watch_roots":[h.dir.join("src")]}));
+    let pid = h.dir.join(".rar-keeper/serve.pid");
+    write(&pid, "12345");
+    let watch = || h.run(&["serve", "--once", "--no-brainstem"]);
+    std::fs::create_dir_all(h.dir.join("src")).unwrap();
+    assert_eq!(watch().0, 0);
+    write(&h.dir.join("src/hello_agent.py"), GOOD_AGENT);
+    let (code, out, _) = watch();
+    assert_eq!(code, 0, "{out}");
+    assert!(out["data"]["said"][0].as_str().unwrap().contains("1 new"));
+    assert_eq!(watch().1["data"]["said"], json!([]));
+    assert_eq!(std::fs::read_to_string(pid).unwrap(), "12345");
+    assert!(!home_rar(&h).exists());
+}
+
+#[test]
 fn setup_defers_pr_filing_and_respects_disabled_filing() {
     let h = Home::new("explicit-filing");
     h.install_brainstem("Test");

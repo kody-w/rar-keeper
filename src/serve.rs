@@ -23,6 +23,10 @@ pub fn watch_roots(ctx: &Ctx) -> Vec<PathBuf> {
         return a.iter().filter_map(|s| s.as_str()).map(|s| util::untilde(&ctx.home, s)).collect();
     }
     let mut v = vec![brainstem::agents_dir(ctx)];
+    // In review mode, leave broad project discovery to the daily sweep.
+    if ctx.config()["file_by"] == "pr" {
+        return v;
+    }
     for d in ["src", "Documents", "Desktop", "Projects"] {
         let p = ctx.home.join(d);
         if p.is_dir() {
@@ -55,6 +59,12 @@ pub fn pass(ctx: &Ctx, full: bool) -> Vec<String> {
         if o.code == 0 && o.data["filed"].as_array().map(|f| !f.is_empty()).unwrap_or(false) {
             said.push(o.text);
         }
+    } else if ctx.config()["file_by"] == "pr" && ctx.config()["auto_file"] != false && !roots.is_empty() {
+        // Review-only registries still need discovery, but only explicit adoption may open a PR.
+        let report = orphans::run_scan(ctx, &roots);
+        if let Some(n) = report["new_since_last"].as_u64().filter(|n| *n > 0) {
+            said.push(format!("{n} new {} ready to review. Nothing was published.", if n == 1 { "agent is" } else { "agents are" }));
+        }
     }
     said
 }
@@ -78,7 +88,7 @@ pub fn cmd_serve(ctx: &Ctx, args: &Args) -> Out {
             return Out::ok("RarKeeper is already keeping watch.", json!({"running": pid}));
         }
     }
-    if !ctx.dry_run {
+    if !ctx.dry_run && !args.flag("once") {
         let _ = ctx.write_bytes(&lock, std::process::id().to_string().as_bytes());
     }
     if args.flag("once") {
