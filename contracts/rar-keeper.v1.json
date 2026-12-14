@@ -452,7 +452,7 @@
           }
         ],
         "name": "init",
-        "says": "Set everything up: Brainstem, your RAR, the keeper and your AIs.",
+        "says": "Set up your Brainstem, your RAR and the keeper. Use connect separately for AI clients.",
         "when_to_use": "First run on a computer. Safe to run again.",
         "writes": true
       },
@@ -1398,7 +1398,7 @@
           "destructiveHint": false,
           "readOnlyHint": false
         },
-        "description": "Set everything up: Brainstem, your RAR, the keeper and your AIs. When to use: First run on a computer. Safe to run again.",
+        "description": "Set up your Brainstem, your RAR and the keeper. Use connect separately for AI clients. When to use: First run on a computer. Safe to run again.",
         "inputSchema": {
           "properties": {
             "dry_run": {

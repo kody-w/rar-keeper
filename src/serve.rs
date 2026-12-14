@@ -47,7 +47,7 @@ pub fn pass(ctx: &Ctx, full: bool) -> Vec<String> {
     }
     let roots = if full { vec![ctx.home.clone()] } else { watch_roots(ctx) };
     let roots_arg = roots.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join(",");
-    if ctx.config()["auto_file"] != false && rars::home(ctx).is_some() {
+    if orphans::auto_file_enabled(ctx) && rars::home(ctx).is_some() {
         let a = crate::Args::parse(&["adopt".into(), "--roots".into(), roots_arg]);
         let o = orphans::cmd_adopt(ctx, &a);
         if o.code == 0 && o.data["filed"].as_array().map(|f| !f.is_empty()).unwrap_or(false) {

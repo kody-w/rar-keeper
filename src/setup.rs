@@ -197,7 +197,10 @@ pub fn cmd_init(ctx: &Ctx, args: &Args) -> Out {
     }
     // 3. First look, and file what isn't filed
     let scan_args = Args::parse(&["adopt".into()]);
-    let filed = if ctx.dry_run {
+    let filed = if !orphans::auto_file_enabled(ctx) {
+        steps.push(json!({"step": "file", "skipped": true, "said": "Automatic filing is off. Use adopt to file agents explicitly."}));
+        0
+    } else if ctx.dry_run {
         orphans::run_scan(ctx, &orphans::roots(ctx, &scan_args))["orphan_count"].as_u64().unwrap_or(0) as usize
     } else {
         let o = orphans::cmd_adopt(ctx, &scan_args);
@@ -211,27 +214,15 @@ pub fn cmd_init(ctx: &Ctx, args: &Args) -> Out {
         let s = serve::install_service(ctx);
         steps.push(json!({"step": "service", "code": s.code, "said": s.text}));
     }
-    // 5. The user's AIs
-    let c = connect::cmd_connect(ctx, &Args::parse(&["connect".into(), "--all".into()]), true);
-    let ais: Vec<String> = c.data["plan"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|p| p["change"] != "none" || p["why"] == "already connected")
-        .filter(|p| p["ai"] != "brainstem")
-        .filter_map(|p| p["name"].as_str().map(String::from))
-        .collect();
-    steps.push(json!({"step": "connect", "said": c.text, "plan": c.data["plan"]}));
+    // Setup can be called by another tool. Only an explicit connect may edit client settings.
+    let ais = connect::connected(ctx);
     let healthy = brainstem::health(ctx).is_some();
     if !ctx.dry_run && healthy && !ctx.p("install.json").exists() {
         let _ = ctx.write_json(&ctx.p("install.json"), &json!({"started": started, "answering": util::now_secs()}));
     }
     if ctx.dry_run {
         return Out::ok(
-            format!(
-                "Would set up: your Brainstem, your RAR, file {filed} agents, start the keeper at login, and connect {}.",
-                if ais.is_empty() { "no AIs (none found)".into() } else { ais.join(", ") }
-            ),
+            format!("Would set up your Brainstem and RAR and file {filed} agents. AI client settings stay unchanged."),
             json!({"dry_run": true, "steps": steps}),
         );
     }

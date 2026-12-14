@@ -20,7 +20,7 @@ Users don't have to learn RarKeeper. Whatever AI they already use can run it for
   - any Brainstem. Apps built on RarKeeper register themselves through RarKeeper's MCP; RarKeeper never looks for them by name (LAYERS.md rule 1).
   - anything that speaks MCP, via `rar-keeper mcp`
 
-  `init` runs `connect --all` automatically. `disconnect` removes exactly what it added. It never overwrites other entries in those configs.
+  `init` leaves client settings alone. Preview with `connect --all --dry-run` and run `connect --all` only after approval.
 - **AI-shaped tools:** every command is an MCP tool with a plain description of when to use it. Examples: "the user made a new agent, call `adopt`"; "the user asks what agents they have, call `summary`"; "the user asks to clean up, call `morning`".
 - **Ask in plain words:** `rar-keeper do "<anything the user said>"` turns a request ("organize my agents", "share my weather agent with the team RAR") into the right commands. It uses the host Brainstem's reasoning, and shows the plan first for anything outside the user's own RAR.
 - **Decisions go through the user's AI:** when RarKeeper needs a person, the connected AI asks them in chat, using one sentence plus buttons where the AI supports it. The AI then answers RarKeeper on their behalf. The user never opens RarKeeper itself.
@@ -67,7 +67,7 @@ RAPP (the agent standard) is at the bottom, the Brainstem is built on RAPP, and 
 2. **Home RAR:** if the user has none, create one, as a local folder plus an optional private GitHub repo (local folder first, see D2). Write `rar.config.json` and state under `~/.rar-keeper/`.
 3. **Register:** put `rar_keeper_agent.py` into the Brainstem's `agents/` folder. That is the agents folder only; kernel files are never touched.
 4. **First scan:** run `discover`, then `orphans`, then print a one-screen summary with next steps (sign-in if needed, and how many orphans there are to adopt).
-4b. **Connect AIs:** run `connect --all`, so every AI on the computer can drive RarKeeper for the user.
+4b. **Filing policy:** setup and automatic sweeps skip filing when `auto_file` is false or `file_by` is `pr`. Use `adopt` explicitly in those cases.
 5. **Run as a service:** `rar-keeper serve` is a small background service that starts at login (launchd on mac, a systemd user service on Linux, a Task Scheduler entry on Windows). It watches for new agents and Brainstems and files them, runs the `morning` sweep daily, and restarts if it crashes. `--no-service` skips this.
 
 Flags: `--dry-run`, which shows every step and changes nothing; `--no-brainstem`; `--no-service`; `--home-rar <owner/repo|path>`; `--json`.

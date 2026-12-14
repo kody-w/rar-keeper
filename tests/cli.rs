@@ -399,6 +399,21 @@ fn removing_the_keeper_leaves_the_brainstem_running() {
 // ---- connect / disconnect --------------------------------------------------------------------------------------
 
 #[test]
+fn setup_defers_pr_filing_and_respects_disabled_filing() {
+    let h = Home::new("explicit-filing");
+    write(&h.dir.join("src/new_agent.py"), GOOD_AGENT);
+    for policy in [json!({"file_by": "pr"}), json!({"auto_file": false})] {
+        let mut cfg = policy;
+        cfg["home_rar"] = json!(home_rar(&h));
+        h.configure(cfg);
+        let (code, v, _) = h.run(&["init", "--no-service", "--no-brainstem"]);
+        assert_eq!(code, 0, "{v}");
+        assert!(v["data"]["steps"].as_array().unwrap().iter().any(|s| s["step"] == "file" && s["skipped"] == true), "{v}");
+        assert!(!home_rar(&h).join("orphans").exists());
+    }
+}
+
+#[test]
 fn disconnect_restores_configs_byte_for_byte() {
     let (h, mut fake) = ready("connect", "I am the connect test.");
     let cursor = h.dir.join(".cursor/mcp.json");
@@ -410,6 +425,11 @@ fn disconnect_restores_configs_byte_for_byte() {
     let generic = h.dir.join(".someai/mcp.json");
     write(&generic, "{\"mcpServers\": {}}");
     std::fs::create_dir_all(h.dir.join(".gemini")).unwrap();
+    let (code, v, _) = h.run(&["init", "--no-service"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(std::fs::read(&cursor).unwrap(), original);
+    assert_eq!(std::fs::read_to_string(&codex).unwrap(), "model = \"x\"\n");
+    assert!(!h.dir.join(".gemini/settings.json").exists());
     let (code, v, _) = h.run(&["connect", "--all"]);
     assert_eq!(code, 0, "{v}");
     let merged: Value = serde_json::from_slice(&std::fs::read(&cursor).unwrap()).unwrap();
