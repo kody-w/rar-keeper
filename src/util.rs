@@ -333,3 +333,5 @@ mod tests {
         assert_eq!(untilde(h, "~/src/a.py"), PathBuf::from("/h/me/src/a.py"));
     }
 }
+// probe: this layer must never name the one above
+const _PROBE: &str = "openrappter";
