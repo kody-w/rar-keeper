@@ -553,6 +553,12 @@ fn a_new_agent_is_filed_within_a_minute() {
 
 /// RAPP's pinned SDK, fetched once per test run and sha256-checked (the same pin the binary uses).
 fn rapp_sdk() -> PathBuf {
+    // Parallel card tests must not truncate the file while another test checks or imports it.
+    static SDK: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    SDK.get_or_init(fetch_rapp_sdk).clone()
+}
+
+fn fetch_rapp_sdk() -> PathBuf {
     let src = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/cards.rs")).unwrap();
     let pin = |k: &str| src.split(&format!("pub const {k}: &str = \"")).nth(1).unwrap().split('"').next().unwrap().to_string();
     let (commit, sha) = (pin("RAPP_SDK_COMMIT"), pin("RAPP_SDK_SHA256"));
@@ -567,8 +573,9 @@ fn rapp_sdk() -> PathBuf {
     };
     if !ok(&p) {
         let url = format!("https://raw.githubusercontent.com/kody-w/RAR/{commit}/rapp_sdk.py");
-        let o = Command::new("curl").args(["-fsSL", &url, "-o"]).arg(&p).output().unwrap();
-        assert!(o.status.success() && ok(&p), "couldn't fetch the pinned RAPP SDK");
+        let o = Command::new("curl").args(["-fsSL", "--retry", "3", "--max-time", "30", &url, "-o"]).arg(&p).output().unwrap();
+        assert!(o.status.success(), "couldn't fetch the pinned RAPP SDK: {}", String::from_utf8_lossy(&o.stderr));
+        assert!(ok(&p), "pinned RAPP SDK checksum mismatch");
     }
     p
 }
