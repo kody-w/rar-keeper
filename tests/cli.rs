@@ -166,6 +166,23 @@ fn home_rar(h: &Home) -> PathBuf {
 // ---- provider contract -------------------------------------------------------------------------------------------
 
 #[test]
+fn contract_deck_list_matches_published_example() {
+    let contract: Value = serde_json::from_str(include_str!("../contracts/rar-keeper.v1.json")).unwrap();
+    let h = Home::new("deck-contract");
+    h.configure(json!({"home_rar": home_rar(&h)}));
+    let cards = home_rar(&h).join("cards");
+    write(&cards.join("weather_agent.py.card.Genesis"), GOOD_AGENT);
+    write(&cards.join("hello_agent.py.card"), GOOD_AGENT);
+    let (code, list, _) = h.run(&["deck-list", "--no-brainstem"]);
+    assert_eq!(code, 0, "{list}");
+    assert!(list["data"]["active"].is_null());
+    write(&h.dir.join(".rar-keeper/deck.json"), r#"{"active":"Genesis"}"#);
+    let (code, list, _) = h.run(&["deck", "list", "--no-brainstem"]);
+    assert_eq!(code, 0, "{list}");
+    assert_eq!(list["data"], contract["cli"]["examples"]["deck-list"]);
+}
+
+#[test]
 fn contract_envelope_exit_codes_and_data_keys() {
     let contract: Value = serde_json::from_str(include_str!("../contracts/rar-keeper.v1.json")).unwrap();
     let (h, mut fake) = ready("contract", "I am the contract test.");

@@ -10,6 +10,7 @@ All notable changes, newest first. Versions follow semver; a contract change (`c
 - `carry export/restore` moves the whole home RAR plus soul and memory; RAPP conformance check on every filing (`rapp: false` kept as is).
 - Engineering skeleton: `fakes/`, `docs/adr/`, `runbooks/`, CODEOWNERS, SECURITY.md, CI gates, signed releases, nightly drift watch.
 ### Changed
+- Corrected the v1 layer labels and documented the `deck-list` response with a tested example.
 - The Brainstem installer runs headless (it asks no questions) and is pinned with its own `--version brainstem-vX.Y.Z`;
   no pseudo-terminal. Updates are distribution-aware: only that Brainstem's own `brainstem-v*` tags, never `main`,
   never a retracted tag, never a downgrade.
