@@ -409,11 +409,14 @@ pub fn report(ctx: &Ctx, roots: &[PathBuf], acc: &Accounted) -> Value {
         } else {
             row["status"] = json!("orphan");
             row["has_manifest"] = json!(data.windows(12).any(|w| w == b"__manifest__"));
-            let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-            let v = crate::rapp::verdict(&data, &stem);
-            row["rapp"] = v["rapp"].clone();
-            row["rapp_problems"] = v["rapp_problems"].clone();
-            row["secret"] = json!(secret_text(&String::from_utf8_lossy(&data)));
+            let text = String::from_utf8_lossy(&data);
+            let problems = match crate::cards::card_name(row["name"].as_str().unwrap_or("")) {
+                Some((stem, _)) => crate::cards::checked_agent(&text, &stem).err().unwrap_or_default(),
+                None => crate::rapp::problems(&text, &p.file_stem().unwrap_or_default().to_string_lossy()),
+            };
+            row["rapp"] = json!(problems.is_empty());
+            row["rapp_problems"] = json!(problems);
+            row["secret"] = json!(secret_text(&text));
         }
         let s = p.to_string_lossy().to_string();
         let sep = std::path::MAIN_SEPARATOR;
